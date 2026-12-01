@@ -2,6 +2,9 @@
 # Mac-specific Library folder
 Library/
 
+# I only use ZSH on Mac.
+.oh-my-zsh/
+
 {{ else }}
 # .dotfiles only has PowerShell config
 .dotfiles/
