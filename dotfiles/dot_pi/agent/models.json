@@ -10,8 +10,76 @@
       },
       "models": [
         {
-          "id": "claude-fable-5-1",
-          "name": "Fable 5.1 (mux → Vertex)",
+          "id": "claude-opus-5-5",
+          "name": "Opus 5.5 (mux → LLM Gateway)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "claude-fable-5-2",
+          "name": "Fable 5.2 (mux → Vertex)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "claude-sonnet-5-5",
+          "name": "Sonnet 5.5 (mux → LLM Gateway)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "claude-haiku-5-5",
+          "name": "Haiku 5.5 (mux → LLM Gateway)",
+          "reasoning": true,
+          "input": [
+            "text",
+            "image"
+          ],
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0
+          },
+          "contextWindow": 200000,
+          "maxTokens": 32000
+        },
+        {
+          "id": "claude-opus-4-8",
+          "name": "Opus 4.8 (mux → LLM Gateway)",
           "reasoning": true,
           "input": [
             "text",
@@ -43,8 +111,8 @@
           "maxTokens": 32000
         },
         {
-          "id": "sol",
-          "name": "Sol (mux → seat/Express)",
+          "id": "gpt-6.1-sol",
+          "name": "GPT-6.1 Sol (mux → LLM Gateway)",
           "reasoning": true,
           "input": [
             "text"
@@ -59,24 +127,8 @@
           "maxTokens": 32000
         },
         {
-          "id": "gpt-5.6-terra",
-          "name": "Terra (mux → LLM Gateway)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 200000,
-          "maxTokens": 32000
-        },
-        {
-          "id": "gpt-5.6-luna",
-          "name": "Luna (mux → LLM Gateway)",
+          "id": "gpt-6.1-sol@chatgpt",
+          "name": "GPT-6.1 Sol (mux → ChatGPT seat)",
           "reasoning": true,
           "input": [
             "text"
@@ -96,72 +148,6 @@
           "reasoning": true,
           "input": [
             "text"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 200000,
-          "maxTokens": 32000
-        },
-        {
-          "id": "gpt-5.6-terra@chatgpt",
-          "name": "Terra (mux → ChatGPT seat)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 200000,
-          "maxTokens": 32000
-        },
-        {
-          "id": "gpt-5.6-luna@chatgpt",
-          "name": "Luna (mux → ChatGPT seat)",
-          "reasoning": true,
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 200000,
-          "maxTokens": 32000
-        },
-        {
-          "id": "claude-opus-4-8",
-          "name": "Opus 4.8 (mux → LLM Gateway)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
-          ],
-          "cost": {
-            "input": 0,
-            "output": 0,
-            "cacheRead": 0,
-            "cacheWrite": 0
-          },
-          "contextWindow": 200000,
-          "maxTokens": 32000
-        },
-        {
-          "id": "claude-sonnet-4-6",
-          "name": "Sonnet 4.6 (mux → LLM Gateway)",
-          "reasoning": true,
-          "input": [
-            "text",
-            "image"
           ],
           "cost": {
             "input": 0,
