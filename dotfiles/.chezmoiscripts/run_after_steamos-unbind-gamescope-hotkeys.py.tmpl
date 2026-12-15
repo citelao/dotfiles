@@ -1,0 +1,171 @@
+{{ if and (eq .chezmoi.os "linux") (eq (get .chezmoi.osRelease "id" | default "") "steamos") -}}
+#!/usr/bin/env python3
+"""Unbind gamescope's Steam keyboard hotkeys on SteamOS.
+
+Leaving the nested Desktop Mode with Shift+Tab (the Steam menu hotkey) leaves
+Shift stuck down in the desktop until it is restarted: the desktop runs KWin's
+nested X11 backend, which misses the key-up when focus moves away
+(https://bugs.kde.org/show_bug.cgi?id=504868). Steam hides the setting that
+controls these hotkeys (Settings > In Game > Hotkeys) on the Steam Frame, so
+set it here.
+
+If Steam is running, the setting is changed live through Steam's UI debugger
+(127.0.0.1:8080, on by default on SteamOS) so Steam saves it itself. If not,
+localconfig.vdf is edited directly. Does nothing when already unbound.
+"""
+import base64, glob, json, os, re, socket, struct, subprocess, sys, urllib.request
+
+# Steam setting name -> key in the "Gamescope" block of localconfig.vdf.
+# Add "gamescope_qam_hotkey": "QAMKeyboardHotkey" to unbind Ctrl+Shift+Tab too.
+HOTKEYS = {"gamescope_guide_hotkey": "GuideKeyboardHotkey"}
+
+STEAM = os.path.expanduser("~/.local/share/Steam")
+DEBUGGER = "http://127.0.0.1:8080/json"
+UNBOUND = {"shift_key": False, "alt_key": False, "ctrl_key": False, "meta_key": False,
+           "key_code": 0, "display_name": "None"}
+
+
+def log(msg):
+    print("steamos-hotkeys: " + msg)
+
+
+def ws_eval(ws_url, expr):
+    """Runtime.evaluate over a bare-bones WebSocket (stdlib only)."""
+    host, port, path = re.match(r"ws://([^:/]+):(\d+)(/.*)", ws_url).groups()
+    s = socket.create_connection((host, int(port)), timeout=15)
+    key = base64.b64encode(os.urandom(16)).decode()
+    s.sendall(("GET %s HTTP/1.1\r\nHost: %s:%s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n" % (path, host, port, key)).encode())
+    head = b""
+    while b"\r\n\r\n" not in head:
+        chunk = s.recv(4096)
+        if not chunk:
+            raise OSError("debugger closed the connection")
+        head += chunk
+    if b" 101 " not in head.split(b"\r\n", 1)[0]:
+        raise OSError("debugger refused the WebSocket")
+    buf = head.split(b"\r\n\r\n", 1)[1]
+
+    def recv(n):
+        nonlocal buf
+        while len(buf) < n:
+            chunk = s.recv(65536)
+            if not chunk:
+                raise OSError("debugger closed the connection")
+            buf += chunk
+        out, buf = buf[:n], buf[n:]
+        return out
+
+    msg = json.dumps({"id": 1, "method": "Runtime.evaluate",
+                      "params": {"expression": expr, "returnByValue": True, "awaitPromise": True}}).encode()
+    mask = os.urandom(4)
+    n = len(msg)
+    hdr = bytes([0x81]) + (bytes([0x80 | n]) if n < 126 else
+                           bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else
+                           bytes([0x80 | 127]) + struct.pack(">Q", n))
+    s.sendall(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(msg)))
+    data = b""
+    while True:
+        b0, b1 = recv(2)
+        n = b1 & 0x7F
+        if n == 126:
+            n = struct.unpack(">H", recv(2))[0]
+        elif n == 127:
+            n = struct.unpack(">Q", recv(8))[0]
+        payload = recv(n)
+        op = b0 & 0x0F
+        if op in (0x1, 0x0):
+            data += payload
+            if b0 & 0x80:
+                reply = json.loads(data)
+                data = b""
+                if reply.get("id") == 1:
+                    s.close()
+                    result = reply.get("result", {})
+                    if "exceptionDetails" in result:
+                        raise RuntimeError(result["exceptionDetails"].get("exception", {}).get("description", "script error"))
+                    return result.get("result", {}).get("value")
+        elif op == 0x8:
+            raise OSError("debugger closed the connection")
+
+
+JS = r"""
+(async () => {
+  const wanted = %s, unbound = %s;
+  const todo = wanted.filter(k => settingsStore.clientSettings[k]?.key_code);
+  if (!todo.length) return "already unbound";
+  // Steam's own client-setting setter (what the Hotkeys page's Unbind uses),
+  // found by its code since webpack module ids change between Steam builds.
+  let req; self.webpackChunksteamui.push([[Symbol()], {}, r => { req = r; }]);
+  let set;
+  for (const id of Object.keys(req.m)) {
+    let ex; try { ex = req(id); } catch (e) { continue; }
+    for (const v of Object.values(ex && typeof ex === "object" ? ex : {})) {
+      if (typeof v === "function" && v.length === 2) {
+        const src = v.toString();
+        if (src.includes("SetSetting(") && src.includes("BinaryWriter")) { set = v; break; }
+      }
+    }
+    if (set) break;
+  }
+  if (!set) throw new Error("Steam's settings setter not found (Steam update?)");
+  for (const k of todo) await set(k, unbound);
+  await new Promise(r => setTimeout(r, 500));
+  const left = wanted.filter(k => settingsStore.clientSettings[k]?.key_code);
+  if (left.length) throw new Error("still bound: " + left.join(", "));
+  return "unbound " + todo.join(", ");
+})()
+"""
+
+
+def via_steam():
+    """True if handled through the running Steam."""
+    try:
+        targets = json.load(urllib.request.urlopen(DEBUGGER, timeout=3))
+    except OSError:
+        return False
+    ctx = next((t for t in targets if t.get("title") == "SharedJSContext"), None)
+    if not ctx:
+        return False
+    result = ws_eval(ctx["webSocketDebuggerUrl"], JS % (json.dumps(list(HOTKEYS)), json.dumps(UNBOUND)))
+    if result != "already unbound":
+        log(result)
+    return True
+
+
+def via_vdf():
+    """Edit localconfig.vdf for every Steam account here (Steam must not be running)."""
+    for path in glob.glob(os.path.join(STEAM, "userdata", "*", "config", "localconfig.vdf")):
+        text = open(path, encoding="utf-8").read()
+        new = text
+        block = re.search(r'(?m)^(\t)"Gamescope"\n\t\{\n(.*?)^\t\}\n', new, re.S)
+        if not block:
+            close = new.rstrip().rfind("}")
+            new = new[:close] + '\t"Gamescope"\n\t{\n\t}\n' + new[close:]
+            block = re.search(r'(?m)^(\t)"Gamescope"\n\t\{\n(.*?)^\t\}\n', new, re.S)
+        body = block.group(2)
+        for key in HOTKEYS.values():
+            line = '\t\t"%s"\t\t"KEY_NONE"\n' % key
+            body, n = re.subn(r'(?m)^\t\t"%s"\t\t"[^"]*"\n' % key, line, body)
+            if not n:
+                body += line
+        new = new[:block.start(2)] + body + new[block.end(2):]
+        if new != text:
+            open(path + ".chezmoi-bak", "w", encoding="utf-8").write(text)
+            open(path, "w", encoding="utf-8").write(new)
+            log("set %s in %s" % (", ".join(HOTKEYS.values()), path))
+
+
+def steam_running():
+    return subprocess.run(["pgrep", "-f", "steamrt.*/steam( |$)"], stdout=subprocess.DEVNULL).returncode == 0
+
+
+try:
+    if not via_steam():
+        if steam_running():
+            log("Steam is running but its UI debugger isn't reachable; skipped (edits now would be overwritten)")
+        else:
+            via_vdf()
+except Exception as e:  # never fail the whole chezmoi apply over this
+    log("skipped: %s" % e)
+{{ end -}}
